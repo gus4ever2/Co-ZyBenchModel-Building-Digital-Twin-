@@ -91,18 +91,23 @@ def apply_plant_control(
         zone_result = timestep_result.zone_results.get(zone_name)
         if zone_result is None:
             continue
-        if zone_result.co2_concentration_ppm <= _MINIMUM_ZONE_CO2_PPM:
-            # Do not evaluate a positive uptake below the physical CO2 floor.
-            response = None
-            per_square_metre_exchange_g_h = 0.0
-        else:
+        response = None
+        if (
+            zone_result.co2_concentration_ppm > _MINIMUM_ZONE_CO2_PPM
+            or settings.living_wall_et_multiplier is not None
+        ):
             response = profile_lookup.get_response(
                 air_temperature_c=zone_result.zone_air_temp_c,
                 relative_humidity_percent=zone_result.relative_humidity_percent,
                 co2_concentration_ppm=zone_result.co2_concentration_ppm,
                 ppfd_umol_m2_s=effective_ppfd,
             )
-            per_square_metre_exchange_g_h = response.net_co2_exchange_g_per_hour
+        per_square_metre_exchange_g_h = (
+            response.net_co2_exchange_g_per_hour
+            if response is not None
+            and zone_result.co2_concentration_ppm > _MINIMUM_ZONE_CO2_PPM
+            else 0.0
+        )
         # Scale a 1 m² reference-panel response to the user's installed area.
         green_wall_area_m2 = green_wall_area_by_zone.get(zone_name, 0.0)
         panel_multiplier = (
@@ -146,12 +151,33 @@ def apply_plant_control(
             if response is not None and response.has_thermal_flux_data
             else 0.0
         )
-        # This normalized rate is useful for reporting, unlike the total load.
+        # By default EnergyPlus retains its built-in ET calculation. For an
+        # explicitly requested research run, drive its native IndoorLivingWall
+        # actuator with the plant-grid transpiration response.
         evapotranspiration_rate_kg_m2_s = (
             total_transpiration_kg_h / green_wall_area_m2 / 3600.0
             if green_wall_area_m2 > 0.0
             else 0.0
         )
+        if settings.living_wall_et_multiplier is not None and green_wall_area_m2 > 0.0:
+            if not response.has_transpiration_data:
+                raise RuntimeError(
+                    "This plant response grid has no transpiration data for the "
+                    "requested EnergyPlus LivingWall ET override"
+                )
+            if handles.living_wall_et_handle is None:
+                raise RuntimeError(
+                    f"EnergyPlus IndoorLivingWall ET actuator missing for '{zone_name}'"
+                )
+            evapotranspiration_rate_kg_m2_s = max(
+                0.0,
+                evapotranspiration_rate_kg_m2_s
+                * settings.living_wall_et_multiplier,
+            )
+            ep.exchange.set_actuator_value(
+                state, handles.living_wall_et_handle,
+                evapotranspiration_rate_kg_m2_s,
+            )
 
         # Positive profile values drive only the sink; negative values (net
         # respiration) drive only the source, preventing double counting.

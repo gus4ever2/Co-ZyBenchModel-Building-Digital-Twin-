@@ -10,6 +10,7 @@ class ZonePlantActuatorHandles:
     sink_handle: int
     source_schedule_name: str
     source_handle: int
+    living_wall_et_handle: int | None = None
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)

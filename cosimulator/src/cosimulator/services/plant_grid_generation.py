@@ -26,7 +26,7 @@ def generate_plant_grid(
     plant_name: str,
     obj_path: Path,
     parameters: PlantParameters,
-    grid_preset: str = "standard",
+    grid_preset: str = "production",
 ) -> None:
     """Build a grid in the child process and reflect every outcome in MongoDB."""
     # Import at runtime so this independent module does not create an import

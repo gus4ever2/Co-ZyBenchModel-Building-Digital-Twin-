@@ -1,5 +1,35 @@
 import api, { guestApi } from "../../lib/api";
 
+export type PlantSweepParameters = {
+  reflectance: number;
+  transmittance: number;
+  vcmax: number;
+  jmax: number;
+  rd: number;
+  stomatalG0: number;
+  stomatalG1: number;
+  leafWidthM: number;
+  windSpeedMPerS: number;
+  stomatalRatio: number;
+  leafAbsorptance: number;
+  gridPreset: "production";
+};
+
+export const DEFAULT_PLANT_SWEEP_PARAMETERS: PlantSweepParameters = {
+  reflectance: 0.09,
+  transmittance: 0.06,
+  vcmax: 28.4,
+  jmax: 51.1,
+  rd: 0.42,
+  stomatalG0: 0.0001,
+  stomatalG1: 0.18,
+  leafWidthM: 0.05,
+  windSpeedMPerS: 0.2,
+  stomatalRatio: 1.0,
+  leafAbsorptance: 0.86,
+  gridPreset: "production",
+};
+
 export type PlantCreationEvent = {
   id: string;
   name: string;
@@ -37,20 +67,23 @@ export async function deletePlant(plantId: string) {
 
 export async function createPlantDigitalTwin(
   plantName: string,
-  reflectance: number,
-  transmittance: number,
-  vcmax: number,
-  jmax: number,
-  rd: number,
+  parameters: PlantSweepParameters,
   objFile: File,
 ) {
   const body = new FormData();
   body.append("plantName", plantName);
-  body.append("reflectance", String(reflectance));
-  body.append("transmittance", String(transmittance));
-  body.append("vcmax", String(vcmax));
-  body.append("jmax", String(jmax));
-  body.append("rd", String(rd));
+  body.append("reflectance", String(parameters.reflectance));
+  body.append("transmittance", String(parameters.transmittance));
+  body.append("vcmax", String(parameters.vcmax));
+  body.append("jmax", String(parameters.jmax));
+  body.append("rd", String(parameters.rd));
+  body.append("stomatalG0", String(parameters.stomatalG0));
+  body.append("stomatalG1", String(parameters.stomatalG1));
+  body.append("leafWidthM", String(parameters.leafWidthM));
+  body.append("windSpeedMPerS", String(parameters.windSpeedMPerS));
+  body.append("stomatalRatio", String(parameters.stomatalRatio));
+  body.append("leafAbsorptance", String(parameters.leafAbsorptance));
+  body.append("gridPreset", parameters.gridPreset);
   body.append("objFile", objFile);
   const { data } = await api.post<{ plantId: string }>("/v1/plants", body, {
     headers: { "Content-Type": "multipart/form-data" },

@@ -1,4 +1,4 @@
-"""Generate lightweight CO2-response grids from an OBJ.
+"""Generate full indoor plant-response grids from an OBJ.
 
 CARIBU calculates diffuse light interception per OBJ leaf.  Leaf identity is
 preferentially taken from OBJ groups/objects named ``leaf_*``.  Older OBJ files
@@ -6,9 +6,8 @@ that identify leaves only with ``usemtl leaf_green`` remain supported through a
 connected-component fallback.
 
 CARIBU calculates absorbed light once from the OBJ. ``plantecophys::Photosyn``
-then evaluates only net CO2 exchange for each environmental grid point. The
-living-wall simulation is CO2-only, so new grids deliberately do not generate
-transpiration, latent/sensible heat, radiation, or leaf-energy-balance data.
+and the indoor leaf-energy balance then evaluate CO2, water, and heat exchange
+for each environmental grid point.
 """
 
 from __future__ import annotations
@@ -124,22 +123,19 @@ def get_grid_config(name: str) -> PlantGridConfig:
 
 @dataclass(frozen=True, slots=True)
 class PlantParameters:
-    """Species-specific optical and photosynthetic inputs.
+    """Optical, photosynthetic, and stomatal inputs for an OBJ plant grid."""
 
-    The last four fields are retained only so previously saved plant records
-    can still be regenerated. The lightweight CO2 generator does not use
-    them for newly generated profiles.
-    """
-
-    reflectance: float
-    transmittance: float
-    vcmax: float
-    jmax: float
-    rd: float
+    reflectance: float = 0.09
+    transmittance: float = 0.06
+    vcmax: float = 28.4
+    jmax: float = 51.1
+    rd: float = 0.42
     leaf_width_m: float = 0.05
     wind_speed_m_s: float = 0.2
     stomatal_ratio: float = 1.0
     leaf_absorptance: float = 0.86
+    stomatal_g0: float = 0.0001
+    stomatal_g1: float = 0.18
 
     def validate(self) -> None:
         if not all(math.isfinite(value) for value in asdict(self).values()):
@@ -150,6 +146,8 @@ class PlantParameters:
             raise ValueError("Reflectance plus transmittance must be less than 1")
         if self.vcmax <= 0 or self.jmax <= 0 or self.rd < 0:
             raise ValueError("Vcmax/Jmax must be positive and Rd must be non-negative")
+        if self.stomatal_g0 < 0 or self.stomatal_g1 <= 0:
+            raise ValueError("Stomatal g0 must be non-negative and g1 must be positive")
         if self.leaf_width_m <= 0 or self.wind_speed_m_s < 0:
             raise ValueError("Leaf width must be positive and wind speed cannot be negative")
         if not 0 < self.stomatal_ratio <= 2:
@@ -608,6 +606,8 @@ def _evaluate_slice(
     ro.globalenv["cb_vcmax"] = parameters.vcmax
     ro.globalenv["cb_jmax"] = parameters.jmax
     ro.globalenv["cb_rd"] = parameters.rd
+    ro.globalenv["cb_g0"] = parameters.stomatal_g0
+    ro.globalenv["cb_g1"] = parameters.stomatal_g1
     ro.globalenv["cb_leaf_width"] = parameters.leaf_width_m
     ro.globalenv["cb_wind_speed"] = parameters.wind_speed_m_s
     ro.globalenv["cb_stomatal_ratio"] = parameters.stomatal_ratio
@@ -699,7 +699,7 @@ def _evaluate_slice(
                     plantecophys::Photosyn(
                       PPFD=leaf_ppfd, Tleaf=candidate_tleaf, VPD=vpd,
                       Ca=co2, Patm=cb_reference_pressure_kpa, Vcmax=cb_vcmax,
-                      Jmax=cb_jmax, Rd=cb_rd
+                      Jmax=cb_jmax, Rd=cb_rd, g0=cb_g0, g1=cb_g1
                     ),
                     error=function(error) NULL
                   )
@@ -739,7 +739,7 @@ def _evaluate_slice(
                   plantecophys::Photosyn(
                     PPFD=leaf_ppfd, Tleaf=candidate_tleaf, VPD=vpd,
                     Ca=co2, Patm=cb_reference_pressure_kpa, Vcmax=cb_vcmax,
-                    Jmax=cb_jmax, Rd=cb_rd
+                    Jmax=cb_jmax, Rd=cb_rd, g0=cb_g0, g1=cb_g1
                   ),
                   error=function(error) NULL
                 )
@@ -864,68 +864,17 @@ def _evaluate_co2_slice(
     co2_values: tuple[float, ...],
     parameters: PlantParameters,
 ) -> list[dict[str, float]]:
-    """Evaluate only CO2 exchange with plantecophys::Photosyn.
-
-    The zone air temperature is used as the leaf temperature. This avoids the
-    expensive indoor leaf-energy fixed point and intentionally leaves all
-    thermal/latent fields out of newly generated grid documents.
-    """
-    ro.globalenv["cb_leaf_areas"] = ro.FloatVector(leaf_areas_m2)
-    ro.globalenv["cb_leaf_ppfd"] = ro.FloatVector(
-        [factor * ppfd for factor in absorbed_factors]
+    """Compatibility wrapper that now returns the full indoor response."""
+    return _evaluate_slice(
+        ro=ro,
+        leaf_areas_m2=leaf_areas_m2,
+        absorbed_factors=absorbed_factors,
+        ppfd=ppfd,
+        temperature_c=temperature_c,
+        humidities=humidities,
+        co2_values=co2_values,
+        parameters=parameters,
     )
-    ro.globalenv["cb_temperature"] = temperature_c
-    ro.globalenv["cb_humidities"] = ro.FloatVector(humidities)
-    ro.globalenv["cb_co2_values"] = ro.FloatVector(co2_values)
-    ro.globalenv["cb_reference_pressure_kpa"] = REFERENCE_PRESSURE_KPA
-    ro.globalenv["cb_vcmax"] = parameters.vcmax
-    ro.globalenv["cb_jmax"] = parameters.jmax
-    ro.globalenv["cb_rd"] = parameters.rd
-    ro.r(
-        """
-        cb_co2_slice <- function() {
-          rows <- list(); index <- 1L
-          for (humidity in cb_humidities) {
-            saturation <- 0.6108 * exp((17.27 * cb_temperature) / (cb_temperature + 237.3))
-            vpd <- max(0, saturation * (1 - humidity / 100))
-            for (co2 in cb_co2_values) {
-              evaluate_leaf <- function(leaf_ppfd) {
-                gas <- tryCatch(
-                  plantecophys::Photosyn(
-                    PPFD=leaf_ppfd, Tleaf=cb_temperature, VPD=vpd,
-                    Ca=co2, Patm=cb_reference_pressure_kpa, Vcmax=cb_vcmax,
-                    Jmax=cb_jmax, Rd=cb_rd
-                  ),
-                  error=function(error) NULL
-                )
-                if (is.null(gas) || !is.finite(gas$ALEAF[[1]])) return(NA_real_)
-                gas$ALEAF[[1]]
-              }
-              leaf_assimilation <- vapply(cb_leaf_ppfd, evaluate_leaf, numeric(1L))
-              valid_leaf <- is.finite(leaf_assimilation)
-              valid_areas <- cb_leaf_areas[valid_leaf]
-              net_umol_s <- if (length(valid_areas) == 0L) 0 else
-                sum(leaf_assimilation[valid_leaf] * valid_areas)
-              rows[[index]] <- c(humidity, co2, vpd, net_umol_s)
-              index <- index + 1L
-            }
-          }
-          do.call(rbind, rows)
-        }
-        cb_result <- cb_co2_slice()
-        """
-    )
-    frame = ro.r("as.data.frame(cb_result)")
-    columns = [list(frame.rx2(index)) for index in range(1, 5)]
-    return [
-        {
-            "humidity": float(row[0]),
-            "co2": float(row[1]),
-            "vpd": float(row[2]),
-            "net_umol_s": float(row[3]),
-        }
-        for row in zip(*columns, strict=True)
-    ]
 
 
 def _evaluate_grid_slice_task(
@@ -973,8 +922,8 @@ def generate_obj_caribu_plantecophys_profiles(
     obj_path: Path,
     output_directory: Path,
     parameters: PlantParameters,
-    config: PlantGridConfig = DEFAULT_GRID_CONFIG,
-    grid_preset: str = "standard",
+    config: PlantGridConfig = PRODUCTION_GRID_CONFIG,
+    grid_preset: str = "production",
     progress_callback: ProgressCallback | None = None,
 ) -> Path:
     # The orchestration layer: validate inputs, derive fixed leaf optics once,
@@ -1013,8 +962,30 @@ def generate_obj_caribu_plantecophys_profiles(
             co2_key = _key(row["co2"])
             by_humidity.setdefault(humidity_key, {})[co2_key] = {
                 "net_co2_exchange_g_per_hour": round(
-                    row["net_umol_s"] * 1e-6 * 44.01 * 3600.0,
-                    12,
+                    row["net_umol_s"] * 1e-6 * 44.01 * 3600.0, 12
+                ),
+                "transpiration_kg_per_hour": round(row["transpiration_kg_h"], 12),
+                "leaf_temperature_c": round(row["leaf_temperature_c"], 8),
+                "stomatal_conductance_mol_m2_s": round(
+                    row["stomatal_conductance_mol_m2_s"], 12
+                ),
+                "energy_balance_failed_leaf_fraction": round(
+                    row["energy_balance_failed_leaf_fraction"], 12
+                ),
+                "latent_heat_flux_w_m2_leaf": round(
+                    row["latent_heat_flux_w_m2_leaf"], 8
+                ),
+                "sensible_heat_flux_w_m2_leaf": round(
+                    row["sensible_heat_flux_w_m2_leaf"], 8
+                ),
+                "incident_shortwave_flux_w_m2_leaf": round(
+                    row["incident_shortwave_flux_w_m2_leaf"], 8
+                ),
+                "net_radiation_flux_w_m2_leaf": round(
+                    row["net_radiation_flux_w_m2_leaf"], 8
+                ),
+                "longwave_emission_flux_w_m2_leaf": round(
+                    row["longwave_emission_flux_w_m2_leaf"], 8
                 ),
             }
             vpd_values.setdefault(_key(temperature), {})[humidity_key] = round(
@@ -1103,8 +1074,8 @@ def generate_obj_caribu_plantecophys_profiles(
         json.dumps(
             {
                 "schema_version": 5,
-                "profile_type": "co2_response_grid",
-                "source": "CARIBU + plantecophys Photosyn (CO2-only)",
+                "profile_type": "steady_state_environment_grid",
+                "source": "CARIBU + plantecophys Photosyn + indoor leaf-energy balance",
                 "grid_preset": grid_preset,
                 "grid_purpose": (
                     "case-study validation sampling; validate against the "
@@ -1146,6 +1117,15 @@ def generate_obj_caribu_plantecophys_profiles(
                 },
                 "value_fields": {
                     "net_co2_exchange_g_per_hour": "g CO2 h-1 reference-panel-1",
+                    "transpiration_kg_per_hour": "kg H2O h-1 reference-panel-1",
+                    "leaf_temperature_c": "degC leaf-area-weighted",
+                    "stomatal_conductance_mol_m2_s": "mol H2O m-2 leaf s-1 leaf-area-weighted",
+                    "energy_balance_failed_leaf_fraction": "leaf-area fraction without a verified energy-balance solution",
+                    "latent_heat_flux_w_m2_leaf": "W m-2 leaf-area-1",
+                    "sensible_heat_flux_w_m2_leaf": "W m-2 leaf-area-1; positive leaf-to-air",
+                    "incident_shortwave_flux_w_m2_leaf": "W m-2 leaf-area-1",
+                    "net_radiation_flux_w_m2_leaf": "W m-2 leaf-area-1",
+                    "longwave_emission_flux_w_m2_leaf": "W m-2 leaf-area-1",
                 },
                 "sign_convention": (
                     "Positive values are uptake; negative values are respiration."

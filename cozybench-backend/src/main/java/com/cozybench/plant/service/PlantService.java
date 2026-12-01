@@ -53,6 +53,13 @@ public class PlantService {
             double vcmax,
             double jmax,
             double rd,
+            double stomatalG0,
+            double stomatalG1,
+            double leafWidthM,
+            double windSpeedMPerS,
+            double stomatalRatio,
+            double leafAbsorptance,
+            String gridPreset,
             MultipartFile objFile
     ) {
         if (objFile.isEmpty()) {
@@ -68,6 +75,13 @@ public class PlantService {
         body.add("vcmax", vcmax);
         body.add("jmax", jmax);
         body.add("rd", rd);
+        body.add("stomatal_g0", stomatalG0);
+        body.add("stomatal_g1", stomatalG1);
+        body.add("leaf_width_m", leafWidthM);
+        body.add("wind_speed_m_s", windSpeedMPerS);
+        body.add("stomatal_ratio", stomatalRatio);
+        body.add("leaf_absorptance", leafAbsorptance);
+        body.add("grid_preset", gridPreset);
         try {
             body.add("obj_file", namedResource(objFile, "plant.obj"));
         } catch (IOException error) {

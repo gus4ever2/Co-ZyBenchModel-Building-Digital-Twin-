@@ -63,3 +63,5 @@ class PlantSimulation(BaseModel):
     lighting_level: PlantLightingLevel = PlantLightingLevel.MEDIUM
     exchange_mode: PlantCO2ExchangeMode = PlantCO2ExchangeMode.FULL_EXCHANGE
     evapotranspiration_method: Literal["Penman-Monteith", "Stanghellini"] = "Penman-Monteith"
+    # Drive IndoorLivingWall ET from the full plant-response grid by default.
+    living_wall_et_multiplier: float | None = Field(default=1.0, ge=0, le=10)
