@@ -18,9 +18,9 @@ export type PlantSweepParameters = {
 export const DEFAULT_PLANT_SWEEP_PARAMETERS: PlantSweepParameters = {
   reflectance: 0.09,
   transmittance: 0.06,
-  vcmax: 28.4,
+  vcmax: 20.3,
   jmax: 51.1,
-  rd: 0.42,
+  rd: 0.16,
   stomatalG0: 0.0001,
   stomatalG1: 0.18,
   leafWidthM: 0.05,
