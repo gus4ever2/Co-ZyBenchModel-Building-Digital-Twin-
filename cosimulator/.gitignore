@@ -19,3 +19,6 @@ venv/
 
 # Experimental plant models kept outside the distributable data library.
 /plant_models/
+
+# Local archive artifact not used by the build.
+/src.rar
