@@ -127,9 +127,9 @@ class PlantParameters:
 
     reflectance: float = 0.09
     transmittance: float = 0.06
-    vcmax: float = 28.4
+    vcmax: float = 20.3
     jmax: float = 51.1
-    rd: float = 0.42
+    rd: float = 0.16
     leaf_width_m: float = 0.05
     wind_speed_m_s: float = 0.2
     stomatal_ratio: float = 1.0
