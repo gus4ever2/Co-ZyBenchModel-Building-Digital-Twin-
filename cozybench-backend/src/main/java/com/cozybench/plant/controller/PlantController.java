@@ -46,11 +46,18 @@ public class PlantController {
     public ResponseEntity<Map<String, String>> create(
             HttpServletRequest request,
             @RequestParam @NotBlank String plantName,
-            @RequestParam @PositiveOrZero double reflectance,
-            @RequestParam @PositiveOrZero double transmittance,
-            @RequestParam @Positive double vcmax,
-            @RequestParam @Positive double jmax,
-            @RequestParam @PositiveOrZero double rd,
+            @RequestParam(defaultValue = "0.09") @PositiveOrZero double reflectance,
+            @RequestParam(defaultValue = "0.06") @PositiveOrZero double transmittance,
+            @RequestParam(defaultValue = "28.4") @Positive double vcmax,
+            @RequestParam(defaultValue = "51.1") @Positive double jmax,
+            @RequestParam(defaultValue = "0.42") @PositiveOrZero double rd,
+            @RequestParam(defaultValue = "0.0001") @PositiveOrZero double stomatalG0,
+            @RequestParam(defaultValue = "0.18") @Positive double stomatalG1,
+            @RequestParam(defaultValue = "0.05") @Positive double leafWidthM,
+            @RequestParam(defaultValue = "0.2") @PositiveOrZero double windSpeedMPerS,
+            @RequestParam(defaultValue = "1.0") @Positive double stomatalRatio,
+            @RequestParam(defaultValue = "0.86") @Positive double leafAbsorptance,
+            @RequestParam(defaultValue = "production") @NotBlank String gridPreset,
             @RequestParam MultipartFile objFile
     ) {
         String id = plantService.create(
@@ -61,6 +68,13 @@ public class PlantController {
                 vcmax,
                 jmax,
                 rd,
+                stomatalG0,
+                stomatalG1,
+                leafWidthM,
+                windSpeedMPerS,
+                stomatalRatio,
+                leafAbsorptance,
+                gridPreset,
                 objFile
         );
         return ResponseEntity.status(201).body(Map.of("plantId", id));

@@ -570,6 +570,7 @@ public class SimulationService {
         values.put("green_wall_size", plant.greenWallSize().name().toLowerCase(Locale.ROOT));
         values.put("lighting_level", plant.lightingLevel().name().toLowerCase(Locale.ROOT));
         values.put("exchange_mode", plant.exchangeMode().name().toLowerCase(Locale.ROOT));
+        values.put("living_wall_et_multiplier", 1.0);
         return values;
     }
 

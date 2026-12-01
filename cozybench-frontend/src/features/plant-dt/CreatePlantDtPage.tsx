@@ -7,6 +7,7 @@ import WorkspaceIntroPanel from "../../components/layout/WorkspaceIntroPanel";
 import PlantThreeViewer from "./PlantThreeViewer";
 import {
   createPlantDigitalTwin,
+  DEFAULT_PLANT_SWEEP_PARAMETERS,
   cancelPlantGeneration,
   loadPlant,
   loadPlants,
@@ -17,11 +18,11 @@ type Status = "idle" | "uploading" | "running" | "completed" | "error";
 
 export default function CreatePlantDtPage() {
   const [name, setName] = createSignal("");
-  const [reflectance, setReflectance] = createSignal(0.09);
-  const [transmittance, setTransmittance] = createSignal(0.06);
-  const [vcmax, setVcmax] = createSignal(28.4);
-  const [jmax, setJmax] = createSignal(51.1);
-  const [rd, setRd] = createSignal(0.42);
+  const [reflectance, setReflectance] = createSignal(DEFAULT_PLANT_SWEEP_PARAMETERS.reflectance);
+  const [transmittance, setTransmittance] = createSignal(DEFAULT_PLANT_SWEEP_PARAMETERS.transmittance);
+  const [vcmax, setVcmax] = createSignal(DEFAULT_PLANT_SWEEP_PARAMETERS.vcmax);
+  const [jmax, setJmax] = createSignal(DEFAULT_PLANT_SWEEP_PARAMETERS.jmax);
+  const [rd, setRd] = createSignal(DEFAULT_PLANT_SWEEP_PARAMETERS.rd);
   const [objFile, setObjFile] = createSignal<File>();
   const [plantId, setPlantId] = createSignal("");
   const [status, setStatus] = createSignal<Status>("idle");
@@ -156,11 +157,14 @@ export default function CreatePlantDtPage() {
     try {
       const id = await createPlantDigitalTwin(
         name().trim(),
-        reflectance(),
-        transmittance(),
-        vcmax(),
-        jmax(),
-        rd(),
+        {
+          ...DEFAULT_PLANT_SWEEP_PARAMETERS,
+          reflectance: reflectance(),
+          transmittance: transmittance(),
+          vcmax: vcmax(),
+          jmax: jmax(),
+          rd: rd(),
+        },
         obj,
       );
       setPlantId(id);
@@ -285,8 +289,8 @@ export default function CreatePlantDtPage() {
                       <InfoButton label="Plant model parameters information" onClick={() => openInfo(ParametersInfo)} />
                     </h2>
                     <p class="mt-0.5 text-xs text-graphite/45">
-                      Optical and physiological parameters used for the SPICE
-                      and CO₂-response grid.
+                      Optical and physiological parameters used for the full CO₂,
+                      water, and heat-response grid.
                     </p>
                     <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                       <PhysiologyInput label="Reflectance" value={reflectance()} min={0} max={0.99} onChange={setReflectance} />

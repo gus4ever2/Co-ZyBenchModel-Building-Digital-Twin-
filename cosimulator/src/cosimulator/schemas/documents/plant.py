@@ -13,7 +13,7 @@ def build_base_plant_document(
     owner_id: str,
     plant_name: str,
     parameters: PlantParameters,
-    grid_preset: str = "standard",
+    grid_preset: str = "production",
 ) -> dict[str, Any]:
     """Create the initial PENDING plant record before a worker starts."""
     return {
@@ -33,6 +33,8 @@ def build_base_plant_document(
                 "vcmax": parameters.vcmax,
                 "jmax": parameters.jmax,
                 "rd": parameters.rd,
+                "stomatal_g0": parameters.stomatal_g0,
+                "stomatal_g1": parameters.stomatal_g1,
                 "leaf_width_m": parameters.leaf_width_m,
                 "wind_speed_m_s": parameters.wind_speed_m_s,
                 "stomatal_ratio": parameters.stomatal_ratio,

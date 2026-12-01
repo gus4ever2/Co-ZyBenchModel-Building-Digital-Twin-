@@ -47,7 +47,7 @@ class PlantService:
         owner_id: str,
         plant_name: str,
         parameters: PlantParameters,
-        grid_preset: str = "standard",
+        grid_preset: str = "production",
     ) -> str:
         """Create a PENDING plant document before the background worker starts."""
         return self.dao.create(
